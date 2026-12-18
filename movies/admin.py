@@ -1,0 +1,62 @@
+from django.contrib import admin
+from .models import Genre, Cast, Language, Movie, City, Theater, Screen, Show, Seat, Booking
+
+class ScreenInline(admin.TabularInline):
+    model=Screen
+    extra=0
+
+class SeatInline(admin.TabularInline):
+    model = Seat
+    extra = 0
+
+@admin.register(Movie)
+class MovieAdmin(admin.ModelAdmin):
+    list_display = ['name', 'rating', 'age_certificate','release_date','duration_minutes','description']
+    search_fields = ['name']
+    list_filter = ['genres','languages','age_certificate']
+
+@admin.register(Theater)
+class TheaterAdmin(admin.ModelAdmin):
+    list_display = ['name', 'city']
+    search_fields = ['name']
+    list_filter = ['city']
+    inlines = [ScreenInline]
+
+@admin.register(Seat)
+class SeatAdmin(admin.ModelAdmin):
+    list_display = ['screen', 'seat_number', 'held_by','held_until']
+    list_filter = ['screen']
+
+@admin.register(Booking)
+class BookingAdmin(admin.ModelAdmin):
+    list_display = ['user','show','price','booked_at']
+    list_filter = ['show']
+
+@admin.register(Genre)
+class GenreAdmin(admin.ModelAdmin):
+    list_display = ['name']
+    search_fields = ['name']
+
+@admin.register(Cast)
+class CastAdmin(admin.ModelAdmin):
+    list_display = ['name']
+
+@admin.register(Language)
+class LangAdmin(admin.ModelAdmin):
+    list_display = ['name']
+
+@admin.register(City)
+class CityAdmin(admin.ModelAdmin):
+    list_display = ['name']
+    search_fields = ['name']
+
+@admin.register(Screen)
+class ScreenAdmin(admin.ModelAdmin):
+    list_display = ['name','theater']
+    list_filter = ['theater']
+    inlines = [SeatInline]
+
+@admin.register(Show)
+class ShowAdmin(admin.ModelAdmin):
+    list_display = ['movie','screen','start_time','price']
+    search_fields = ['movie__name']

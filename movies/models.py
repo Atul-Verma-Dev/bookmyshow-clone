@@ -1,0 +1,101 @@
+from django.db import models
+from django.contrib.auth.models import User 
+from django.core.exceptions import ValidationError
+from datetime import timedelta
+
+
+class Genre(models.Model):
+    name = models.CharField(max_length=255)
+    def __str__(self):
+        return self.name
+
+
+class Cast(models.Model):
+    name = models.CharField(max_length=255)
+    def __str__(self):
+        return self.name
+
+class Language(models.Model):
+    name = models.CharField(max_length=255)
+    def __str__(self):
+        return self.name
+
+# class Image_urls(models.Model): for later use
+#     name = models.TextField(max_length=255)
+#     def __str__(self):
+#         return self.name
+
+class Age_certification(models.TextChoices):
+    U = "U","Universal"
+    UA = "UA","Parental Control"
+    A = "A","Adults Only"  
+
+
+class Movie(models.Model):
+    name= models.CharField(max_length=255) 
+    age_certificate = models.CharField(max_length=10,choices=Age_certification.choices,default=Age_certification.U)
+    trailer_url = models.URLField()
+    genres = models.ManyToManyField(Genre)
+    languages = models.ManyToManyField(Language)
+    cast = models.ManyToManyField(Cast)
+    release_date = models.DateField()
+    duration_minutes = models.IntegerField()
+    image= models.ImageField(upload_to="movies/")
+    rating = models.DecimalField(max_digits=3,decimal_places=1)
+    description= models.TextField(blank=True,null=True) # optional
+
+    def __str__(self):
+        return self.name
+
+
+class City(models.Model):
+    name = models.CharField(max_length=255)
+    def __str__(self):
+        return self.name
+
+class Theater(models.Model):
+    name = models.CharField(max_length=255)
+    city = models.ForeignKey(City,on_delete=models.CASCADE)
+
+    def __str__(self):
+        return self.name
+
+class Screen(models.Model):
+    name = models.CharField(max_length=255)
+    theater = models.ForeignKey(Theater,on_delete=models.CASCADE)
+    def __str__(self):
+        return self.name  
+
+class Show(models.Model):
+    movie = models.ForeignKey(Movie,on_delete=models.PROTECT)  
+    screen = models.ForeignKey(Screen,on_delete=models.CASCADE)
+    start_time = models.DateTimeField()
+    price = models.DecimalField(max_digits=6,decimal_places=2)
+    def clean(self):
+        end = self.start_time+timedelta(minutes=self.movie.duration_minutes+30)
+        others = Show.objects.filter(screen = self.screen).select_related("movie").exclude(pk=self.pk)
+        for other in others:
+            other_end = other.start_time+timedelta(minutes=other.movie.duration_minutes+30)
+            if self.start_time<other_end and other.start_time<end:
+                raise ValidationError("Overlap detected.kindly fix it")
+
+    def __str__(self):
+        return f'{self.movie.name} at {self.start_time}'
+
+class Seat(models.Model):
+    screen = models.ForeignKey(Screen,on_delete=models.CASCADE,related_name='seats')
+    seat_number = models.CharField(max_length=10)
+    held_by = models.ForeignKey(User,null=True,blank=True,on_delete=models.SET_NULL)
+    held_until = models.DateTimeField(null=True,blank=True)
+
+    def __str__(self):
+        return f'{self.seat_number} at {self.screen.name}'  
+
+class Booking(models.Model):
+    user=models.ForeignKey(User,on_delete=models.PROTECT)
+    seat=models.ManyToManyField(Seat)
+    show=models.ForeignKey(Show,on_delete=models.PROTECT)
+    price = models.DecimalField(max_digits=6, decimal_places=2)
+    booked_at=models.DateTimeField(auto_now_add=True)
+    def __str__(self):
+       return f'Booking by{self.user.username} for {self.show} at {self.booked_at}'
