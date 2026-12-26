@@ -47,6 +47,13 @@ class Movie(models.Model):
     def __str__(self):
         return self.name
 
+class MovieImage(models.Model):
+    movie = models.ForeignKey(Movie, related_name='images',on_delete=models.CASCADE)
+    image = models.ImageField(upload_to='movies/posters/')
+    caption = models.CharField(max_length=255, blank=True)
+
+    def __str__(self):
+        return f'{self.movie.name} has {self.image}'
 
 class City(models.Model):
     name = models.CharField(max_length=255)
@@ -99,3 +106,17 @@ class Booking(models.Model):
     booked_at=models.DateTimeField(auto_now_add=True)
     def __str__(self):
        return f'Booking by{self.user.username} for {self.show} at {self.booked_at}'
+
+
+class Review(models.Model):
+    user = models.ForeignKey(User,on_delete=models.PROTECT)
+    movie = models.ForeignKey(Movie,on_delete=models.PROTECT)
+    rating = models.PositiveSmallIntegerField()
+    comment = models.TextField(blank=True,null=True)
+    created_date = models.DateTimeField(auto_now_add=True)
+    booking = models.ForeignKey(Booking,null=True,blank=True,on_delete=models.CASCADE,related_name='reviews')
+    report_count = models.IntegerField(default=0)
+    is_reported = models.BooleanField(default=False)
+    report_note = models.TextField(blank=True, null=True)
+    def __str__(self):
+        return f'{self.user} has given {self.rating} and said {self.comment} for {self.movie}'

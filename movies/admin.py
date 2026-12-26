@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import Genre, Cast, Language, Movie, City, Theater, Screen, Show, Seat, Booking
+from .models import Genre, Cast, Language, Movie, City, Theater, Screen, Show, Seat, Booking,Review,MovieImage
 
 class ScreenInline(admin.TabularInline):
     model=Screen
@@ -9,11 +9,20 @@ class SeatInline(admin.TabularInline):
     model = Seat
     extra = 0
 
+class MovieImageInline(admin.TabularInline):
+    model = MovieImage
+    extra = 1
+
 @admin.register(Movie)
 class MovieAdmin(admin.ModelAdmin):
-    list_display = ['name', 'rating', 'age_certificate','release_date','duration_minutes','description']
+    list_display = ['name', 'age_certificate','release_date','duration_minutes','description']
     search_fields = ['name']
     list_filter = ['genres','languages','age_certificate']
+    inlines = [MovieImageInline]
+
+@admin.register(MovieImage)
+class MovieImageAdmin(admin.ModelAdmin):
+    list_display = ['image','caption']
 
 @admin.register(Theater)
 class TheaterAdmin(admin.ModelAdmin):
@@ -60,3 +69,7 @@ class ScreenAdmin(admin.ModelAdmin):
 class ShowAdmin(admin.ModelAdmin):
     list_display = ['movie','screen','start_time','price']
     search_fields = ['movie__name']
+
+@admin.register(Review)
+class ReviewAdmin(admin.ModelAdmin):
+    list_display = ['movie','rating','is_reported','report_count','report_note']

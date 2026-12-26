@@ -139,9 +139,9 @@
       <div class="movie-title">Movie - {{ movie.name }}</div>
   
       <!-- Conditional Check for Theaters -->
-      {% if theaters %}
+      {% if grouped %}
         <!-- Theater List and Showtimes -->
-        {% for theater in theaters %}
+        {% for theater,theater_shows in grouped.items %}
         <div class="theatre-info">
           <div>
             <strong>{{ theater.name }} Theater</strong>
@@ -154,14 +154,15 @@
             </div>
           </div>
         </div>
-  
         <div class="show-times">
+          {% for show in theater_shows %}
           <div class="time-box">
-            {{ theater.time }}
+            {{ show.start_time|date:"D, d M - g:i A" }}
             <a href="{% url 'book_seats' theater.id %}">
               <span>Book Now</span>
             </a>
           </div>
+          {% endfor %}
         </div>
         {% endfor %}
       {% else %}

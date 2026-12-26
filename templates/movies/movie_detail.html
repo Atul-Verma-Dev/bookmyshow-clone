@@ -1,0 +1,415 @@
+{% extends "users/basic.html" %}
+{% block title %}{{ movie.name }} - BookMySeat{% endblock %}
+{% block content %}
+<style>
+    .movie-hero {
+        background: linear-gradient(90deg, #1f2532 0%, #2b3147 100%);
+        color: #fff;
+        border-radius: 12px;
+        padding: 25px;
+        margin-top: 25px;
+    }
+
+    .movie-hero .poster {
+        width: 100%;
+        border-radius: 10px;
+        box-shadow: 0 4px 15px rgba(0, 0, 0, 0.4);
+        object-fit: cover;
+    }
+
+    .movie-hero .movie-title {
+        font-size: 32px;
+        font-weight: bold;
+    }
+
+    .rating-star {
+        color: #ffc107;
+    }
+
+    .movie-tag {
+        display: inline-block;
+        border: 1px solid rgba(255, 255, 255, 0.4);
+        border-radius: 15px;
+        padding: 2px 12px;
+        margin: 0 6px 6px 0;
+        font-size: 13px;
+    }
+
+    .btn-bms {
+        background-color: #f84464;
+        border-color: #f84464;
+        color: #fff;
+        font-weight: bold;
+    }
+
+    .btn-bms:hover {
+        background-color: #d63350;
+        border-color: #d63350;
+        color: #fff;
+    }
+
+    .section-heading {
+        font-size: 22px;
+        font-weight: bold;
+        margin: 30px 0 15px;
+        border-left: 4px solid #f84464;
+        padding-left: 10px;
+    }
+
+    .cast-chip {
+        display: inline-block;
+        background-color: #f1f3f5;
+        border-radius: 20px;
+        padding: 6px 15px;
+        margin: 0 8px 8px 0;
+        font-size: 14px;
+    }
+</style>
+
+<div class="container py-4">
+    <a href="{% url 'movie_list' %}" class="btn btn-outline-secondary btn-sm mb-3">
+        <i class="fas fa-arrow-left mr-1"></i> Back to Movies
+    </a>
+
+    <!-- Hero: poster + main info -->
+    {% with poster=poster %}
+    <div class="movie-hero">
+        <div class="row">
+            <div class="col-md-3 mb-3 mb-md-0">
+                {% if poster %}
+                <img id="main-poster" src="{{ poster.url }}" class="poster" alt="{{ movie.name }}">
+                {% endif %}
+            </div>
+            <div class="col-md-9">
+                <h1 class="movie-title">{{ movie.name }}</h1>
+
+                <p class="mb-2">
+                    <i class="fas fa-star rating-star"></i>
+                    {% if average_rating is not None %}{{ average_rating }}{% else %}No ratings yet{% endif %}
+                    {% if review_count %}<span class="text-muted small">({{ review_count }}review{{review_count|pluralize }}){% endif %}
+                </p>
+
+                <div class="mb-3">
+                    {% if movie.age_certificate %}
+                    <span class="movie-tag">{{ movie.get_age_certificate_display }}</span>
+                    {% endif %}
+                    {% if movie.duration_minutes %}
+                    <span class="movie-tag">{{ movie.duration_minutes }} mins</span>
+                    {% endif %}
+                    {% for g in movie.genres.all %}
+                    <span class="movie-tag">{{ g.name }}</span>
+                    {% endfor %}
+                </div>
+
+                <p class="mb-1">
+                    <i class="fas fa-language mr-2"></i>
+                    {% for l in movie.languages.all %}{{ l.name }}{% if not forloop.last %} | {% endif %}{% endfor %}
+                </p>
+                <p class="mb-3">
+                    <i class="far fa-calendar-alt mr-2"></i>
+                    {% if movie.release_date %}{{ movie.release_date|date:"d M Y" }}{% else %}Release date notset{%endif %}
+                </p>
+
+                <p class="mb-3">
+                    <i class="fas fa-users mr-2"></i>
+                    {% for c in movie.cast.all %}{{ c.name }}{% if not forloop.last %}, {% endif %}{% endfor %}
+                </p>
+
+                <a href="{% url 'theater_list' movie.id %}" class="btn btn-bms btn-lg">
+                    Book Tickets <i class="fas fa-chevron-right ml-2"></i>
+                </a>
+            </div>
+        </div>
+
+        {# Gallery thumbnails #}
+        {% if movie.images.all %}
+        <div class="row mt-3">
+            <div class="col-md-3 mb-3 mb-md-0">
+                <div class="text-muted small mb-2">Other Posters</div>
+                <div class="d-flex flex-sm-wrap gap-2">
+                    {% if movie.images.all %}
+                    {% for img in movie.images.all %}
+                    <img class="gallery-thumb" src="{{ img.image.url }}" data-src="{{ img.image.url }}"
+                        alt="{{ img.caption|default:img.image.name }}"
+                        style="width: 80px; height: 113px; object-fit: cover; border-radius: 6px; cursor: pointer; border: 2px solid transparent;">
+                    {% endfor %}
+                    {% else %}
+                    <div>No Images</div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+    {% endwith %}
+
+    <!-- About -->
+    <h2 class="section-heading">About the Movie</h2>
+    <p class="text-muted">{{ movie.description|default:"No description available." }}</p>
+
+    <!-- Trailer -->
+    {% if embed_id %}
+    <h2 class="section-heading">Trailer</h2>
+    <div class="embed-responsive embed-responsive-16by9 mb-4">
+        <iframe class="embed-responsive-item" src="https://www.youtube.com/embed/{{ embed_id }}"
+            title="{{ movie.name }} trailer" allowfullscreen></iframe>
+    </div>
+    {% endif %}
+
+    <!-- Similar Movies -->
+    {% if similar_movies %}
+    <h2 class="section-heading">Similar Movies</h2>
+    <div class="row">
+        {% for m in similar_movies %}
+        <div class="col-6 col-md-2 mb-3">
+            <a href="{% url 'movie_detail' m.id %}" class="text-decoration-none text-dark">
+                <img src="{{ m.image.url }}" alt="{{ m.name }}" class="w-100"
+                    style="height: 210px; object-fit: cover; border-radius: 8px;">
+                <p class="mt-2 mb-0 fw-bold small">{{ m.name }}</p>
+            </a>
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <!-- Trending Movies -->
+    {% if trending_movies %}
+    <h2 class="section-heading">Trending Movies</h2>
+    <div class="row">
+        {% for m in trending_movies %}
+        <div class="col-6 col-md-2 mb-3">
+            <a href="{% url 'movie_detail' m.id %}" class="text-decoration-none text-dark">
+                <img src="{{ m.image.url }}" alt="{{ m.name }}" class="w-100"
+                    style="height: 210px; object-fit: cover; border-radius: 8px;">
+                <p class="mt-2 mb-0 fw-bold small">{{ m.name }}</p>
+            </a>
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <!-- Recently Released -->
+    {% if recent_movies %}
+    <h2 class="section-heading">Recently Released</h2>
+    <div class="row">
+        {% for m in recent_movies %}
+        <div class="col-6 col-md-2 mb-3">
+            <a href="{% url 'movie_detail' m.id %}" class="text-decoration-none text-dark">
+                <img src="{{ m.image.url }}" alt="{{ m.name }}" class="w-100"
+                    style="height: 210px; object-fit: cover; border-radius: 8px;">
+                <p class="mt-2 mb-0 fw-bold small">{{ m.name }}</p>
+            </a>
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <!-- Reviews -->
+    <h2 class="section-heading">Reviews and Ratings</h2>
+
+    {% if user.is_authenticated %}
+    {% if user_review %}
+    <form method="POST" action="{% url 'movie_review' movie.id %}" class="mb-4">
+        {% csrf_token %}
+        <div class="card mb-3">
+            <div class="card-body">
+                <h5 class="card-title">Your review</h5>
+                {% if user_review.user_id in reviewed_user_ids %}
+                <span class="badge bg-success">Verified Viewer</span>
+                {% endif %}
+                <div class="mt-2">
+                    <label for="rating" class="form-label">Your rating</label>
+                    <select name="rating" id="rating" class="form-select" required>
+                        <option value="1" {% if user_review.rating == 1 %} selected{% endif %}>1</option>
+                        <option value="2" {% if user_review.rating == 2 %} selected{% endif %}>2</option>
+                        <option value="3" {% if user_review.rating == 3 %} selected{% endif %}>3</option>
+                        <option value="4" {% if user_review.rating == 4 %} selected{% endif %}>4</option>
+                        <option value="5" {% if user_review.rating == 5 %} selected{% endif %}>5</option>
+                    </select>
+                </div>
+                <div class="mt-2">
+                    <label for="comment" class="form-label">Comment</label>
+                    <textarea name="comment" id="comment" class="form-control"
+                        rows="3">{{ user_review.comment|default:'' }}</textarea>
+                </div>
+                <button type="submit" class="btn btn-bms mt-2">Update Review</button>
+            </div>
+        </div>
+    </form>
+    {% elif can_review %}
+    <form method="POST" action="{% url 'movie_review' movie.id %}" class="mb-4">
+        {% csrf_token %}
+        <div class="card mb-3">
+            <div class="card-body">
+                <h5 class="card-title">Write a Review</h5>
+                <p class="text-muted small mb-0">Booked and watched this movie? Your review will show a Verified Viewer
+                    badge.</p>
+                <div class="mt-2">
+                    <label for="rating" class="form-label">Your rating</label>
+                    <select name="rating" id="rating" class="form-select" required>
+                        <option value="1">1</option>
+                        <option value="2">2</option>
+                        <option value="3">3</option>
+                        <option value="4">4</option>
+                        <option value="5">5</option>
+                    </select>
+                </div>
+                <div class="mt-2">
+                    <label for="comment" class="form-label">Comment</label>
+                    <textarea name="comment" id="comment" class="form-control" rows="3"></textarea>
+                </div>
+                <button type="submit" class="btn btn-bms mt-2">Submit Review</button>
+            </div>
+        </div>
+    </form>
+    {% endif %}
+    {% else %}
+    <div class="alert alert-info mb-0">
+        Log in to review this movie.
+    </div>
+    {% endif %}
+
+    <div class="mb-3">
+        {% for review in reviews %}
+        <div class="card mb-2">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+                    <div>
+                        <strong>{{ review.user.get_username }}</strong>
+                        {% if review.user_id in reviewed_user_ids %}
+                        <span class="badge bg-success ms-2">Verified Viewer</span>
+                        {% endif %}
+                    </div>
+                    <div class="rating-star">
+                        {% for n in '12345' %}
+                        <span
+                            class="{% if forloop.counter <= review.rating %}text-danger{% else %}text-muted{% endif %}">
+                            {{ n }}
+                        </span>
+                        {% if not forloop.last %} {% endif %}
+                        {% endfor %}
+                    </div>
+                </div>
+                {% if review.comment %}
+                <p class="card-text mt-2 text-muted">{{ review.comment }}</p>
+                {% endif %}
+                <div class="d-flex justify-content-between align-items-center mt-2">
+                    <small class="text-muted d-block">{{ review.created_date|date:"d M Y H:i" }}</small>
+                    {% if user.is_authenticated and review.user_id != user.id %}
+                    <button type="button" class="btn btn-outline-danger btn-sm report-btn"
+                        data-review-id="{{ review.id }}" {% if review.is_reported %}disabled{% endif %}>
+                        {% if review.is_reported %}Reported{% else %}Report this review{% endif %}
+                    </button>
+                    {% endif %}
+                </div>
+                {% if user.is_authenticated and review.user_id != user.id %}
+                <form method="POST" action="{% url 'report_flow' movie.id %}" class="report-form mt-2 small"
+                    style="display:none;">
+                    {% csrf_token %}
+                    <input type="hidden" name="review_id" class="report-review-id">
+                    <input type="hidden" name="report_note" class="report-note">
+                    <div class="report-options d-flex flex-wrap gap-2 mb-2">
+                        <label class="report-opt"><input type="radio" name="report_opt" value="Inappropriate content">
+                            Inappropriate content</label>
+                        <label class="report-opt"><input type="radio" name="report_opt" value="Spam or fake review">
+                            Spam or fake review</label>
+                        <label class="report-opt"><input type="radio" name="report_opt" value="Harassment or abuse">
+                            Harassment or abuse</label>
+                        <label class="report-opt"><input type="radio" name="report_opt" value="Other"> Other</label>
+                    </div>
+                    <div class="report-other mb-2" style="display:none;">
+                        <label class="form-label">Please describe the issue</label>
+                        <input type="text" class="form-control report-other-text" maxlength="300"
+                            placeholder="Brief description">
+                    </div>
+                    <button type="submit" class="btn btn-outline-danger btn-sm">Submit Report</button>
+                    <button type="button" class="btn btn-outline-secondary btn-sm report-cancel">Cancel</button>
+                </form>
+                {% endif %}
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+
+    <!-- Poster swap script -->
+    <script>
+        (function () {
+            var mainImg = document.getElementById('main-poster');
+            if (!mainImg) return;
+            var thumbs = document.querySelectorAll('.gallery-thumb');
+            for (var i = 0; i < thumbs.length; i++) {
+                thumbs[i].addEventListener('click', function () {
+                    var src = this.getAttribute('data-src');
+                    if (src) {
+                        mainImg.src = src;
+                        mainImg.alt = this.getAttribute('alt');
+                    }
+                });
+            }
+        })();
+    </script>
+
+    <!-- Report review script -->
+    <script>
+        (function () {
+            var reportButtons = document.querySelectorAll('.report-btn');
+            for (var i = 0; i < reportButtons.length; i++) {
+                (function (btn) {
+                    var form = btn.closest('.card-body').querySelector('.report-form');
+                    if (!form) return;
+                    var reviewIdInput = form.querySelector('.report-review-id');
+                    var noteInput = form.querySelector('.report-note');
+                    var otherBox = form.querySelector('.report-other');
+                    var otherText = form.querySelector('.report-other-text');
+                    var radios = form.querySelectorAll('input[name="report_opt"]');
+                    var cancelBtn = form.querySelector('.report-cancel');
+
+                    btn.addEventListener('click', function () {
+                        reviewIdInput.value = btn.getAttribute('data-review-id');
+                        form.style.display = 'block';
+                    });
+
+                    for (var r = 0; r < radios.length; r++) {
+                        radios[r].addEventListener('change', function () {
+                            if (this.value === 'Other') {
+                                otherBox.style.display = 'block';
+                            } else {
+                                otherBox.style.display = 'none';
+                                otherText.value = '';
+                            }
+                        });
+                    }
+
+                    form.addEventListener('submit', function (e) {
+                        var chosen = form.querySelector('input[name="report_opt"]:checked');
+                        if (!chosen) {
+                            e.preventDefault();
+                            alert('Please choose a report reason.');
+                            return;
+                        }
+                        if (chosen.value === 'Other') {
+                            var text = otherText.value.trim();
+                            if (!text) {
+                                e.preventDefault();
+                                alert('Please describe the issue.');
+                                return;
+                            }
+                            noteInput.value = text;
+                        } else {
+                            noteInput.value = chosen.value;
+                        }
+                    });
+
+                    if (cancelBtn) {
+                        cancelBtn.addEventListener('click', function () {
+                            form.reset();
+                            otherBox.style.display = 'none';
+                            form.style.display = 'none';
+                        });
+                    }
+                })(reportButtons[i]);
+            }
+        })();
+    </script>
+</div>
+{% endblock %}
