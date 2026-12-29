@@ -158,7 +158,7 @@
           {% for show in theater_shows %}
           <div class="time-box">
             {{ show.start_time|date:"D, d M - g:i A" }}
-            <a href="{% url 'book_seats' theater.id %}">
+            <a href="{% url 'book_seats' show.id %}">
               <span>Book Now</span>
             </a>
           </div>
@@ -177,13 +177,4 @@
       </div>
     </div>
   </body>
-<!-- <h1>Theater for {{movie.name}}</h1>
-<ul>
-  {% for theater in theaters %}
-  <li>
-    <strong>{{theater.name}}</strong>{{theater.time}}
-    <a href="{% url 'book_seats' theater.id %}">View Seats</a>
-  </li>
-  {% endfor %}
-</ul> -->
 {% endblock %}

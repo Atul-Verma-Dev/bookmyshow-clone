@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import Genre, Cast, Language, Movie, City, Theater, Screen, Show, Seat, Booking,Review,MovieImage
+from .models import Genre, Cast, Language, Movie, City, Theater, Screen, Show, Seat, Booking,Review,MovieImage,SeatHold
 
 class ScreenInline(admin.TabularInline):
     model=Screen
@@ -33,7 +33,7 @@ class TheaterAdmin(admin.ModelAdmin):
 
 @admin.register(Seat)
 class SeatAdmin(admin.ModelAdmin):
-    list_display = ['screen', 'seat_number', 'held_by','held_until']
+    list_display = ['screen', 'seat_number']
     list_filter = ['screen']
 
 @admin.register(Booking)
@@ -73,3 +73,8 @@ class ShowAdmin(admin.ModelAdmin):
 @admin.register(Review)
 class ReviewAdmin(admin.ModelAdmin):
     list_display = ['movie','rating','is_reported','report_count','report_note']
+
+
+@admin.register(SeatHold)
+class SeatHoldAdmin(admin.ModelAdmin):
+    list_display = ['seat','show','user','expires_at','created_at']

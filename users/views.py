@@ -4,10 +4,12 @@ from django.shortcuts import render,redirect
 from django.contrib.auth import login,authenticate
 from django.contrib.auth.decorators import login_required
 from movies.models import Movie , Booking
+from movies.views import recommended_movies_for_user
 
 def home(request):
     movies= Movie.objects.all()
-    return render(request,'home.html',{'movies':movies})
+    recommended_movies = recommended_movies_for_user(request.user)
+    return render(request,'home.html',{'movies':movies,'recommended_movies':recommended_movies})
 def register(request):
     if request.method == 'POST':
         form=UserRegisterForm(request.POST)

@@ -2,6 +2,7 @@ from django.db import models
 from django.contrib.auth.models import User 
 from django.core.exceptions import ValidationError
 from datetime import timedelta
+from django.utils import timezone
 
 
 class Genre(models.Model):
@@ -92,9 +93,6 @@ class Show(models.Model):
 class Seat(models.Model):
     screen = models.ForeignKey(Screen,on_delete=models.CASCADE,related_name='seats')
     seat_number = models.CharField(max_length=10)
-    held_by = models.ForeignKey(User,null=True,blank=True,on_delete=models.SET_NULL)
-    held_until = models.DateTimeField(null=True,blank=True)
-
     def __str__(self):
         return f'{self.seat_number} at {self.screen.name}'  
 
@@ -120,3 +118,38 @@ class Review(models.Model):
     report_note = models.TextField(blank=True, null=True)
     def __str__(self):
         return f'{self.user} has given {self.rating} and said {self.comment} for {self.movie}'
+
+
+class SeatHold(models.Model):
+    seat = models.ForeignKey(Seat,on_delete=models.CASCADE)
+    show = models.ForeignKey(Show,on_delete=models.CASCADE)
+    user = models.ForeignKey(User,on_delete=models.CASCADE)
+    created_at = models.DateTimeField(default=timezone.now)
+    def get_expiry_time():
+        return timezone.now() + timedelta(minutes=2)
+    expires_at = models.DateTimeField(default=get_expiry_time)
+    class Meta:
+        indexes=[
+            models.Index(fields=['expires_at'])
+        ]
+        constraints = [
+        models.UniqueConstraint(fields=['seat', 'show'], name='unique_hold_seat_show')
+        ]
+    def __str__(self):
+        return f'user:{self.user} is holding {self.seat} for {self.show} until {self.expires_at}'
+
+class Recently_Viewed(models.Model):
+    user = models.ForeignKey(User,on_delete=models.CASCADE)
+    movie = models.ForeignKey(Movie,on_delete=models.CASCADE)
+    viewed_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=['user', 'movie'],
+                name='unique_user_movie_view'
+            )
+        ]
+
+    def __str__(self):
+        return f'{self.user} recently viewed {self.movie} at {self.viewed_at}'
