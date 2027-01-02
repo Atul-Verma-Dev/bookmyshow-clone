@@ -3,7 +3,7 @@ from .forms import UserRegisterForm, UserUpdateForm
 from django.shortcuts import render,redirect
 from django.contrib.auth import login,authenticate
 from django.contrib.auth.decorators import login_required
-from movies.models import Movie , Booking
+from movies.models import Movie , Booking,Payment
 from movies.views import recommended_movies_for_user
 
 def home(request):
@@ -37,6 +37,7 @@ def login_view(request):
 
 @login_required
 def profile(request):
+    payments = Payment.objects.filter(user=request.user)
     bookings= Booking.objects.filter(user=request.user)
     if request.method == 'POST':
         u_form = UserUpdateForm(request.POST, instance=request.user)
@@ -46,7 +47,7 @@ def profile(request):
     else:
         u_form = UserUpdateForm(instance=request.user)
 
-    return render(request, 'users/profile.html', {'u_form': u_form,'bookings':bookings})
+    return render(request, 'users/profile.html', {'u_form': u_form,'bookings':bookings,'payments':payments})
 
 @login_required
 def reset_password(request):

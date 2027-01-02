@@ -4,11 +4,14 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db.models import Avg, Count,Q
 from django.db.models.functions import Round
-from .models import Movie, Seat, Booking, Show, Review,SeatHold,Recently_Viewed,Genre,Language,City,Theater
+from .models import Movie, Seat, Booking, Show, Review,SeatHold,Recently_Viewed,Genre,Language,City,Theater,Payment,Transaction_status,Booking_Status
 from django.db import IntegrityError,transaction
-from django.db.models import F, ExpressionWrapper, DateTimeField
-from datetime import timedelta
 import math
+import razorpay
+from django.conf import settings
+from django.http import HttpResponse    
+from django.views.decorators.csrf import csrf_exempt
+import json
 
 
 
@@ -188,7 +191,7 @@ def book_seats(request,show_id):
         release_expired_holds(shows)
         selected = request.POST.getlist('seats')
         ids = [int(x) for x in selected]
-        booked_ids = set(Booking.objects.filter(show=shows).values_list('seat__id', flat=True))
+        booked_ids = set(Booking.objects.filter(show=shows,status=Booking_Status.C).values_list('seat__id', flat=True))
         held_ids = set(SeatHold.objects.filter(show=shows, expires_at__gt=timezone.now()).exclude(user=request.user).values_list('seat__id', flat=True))
         for seat in seats: seat.is_booked = seat.id in booked_ids; seat.is_held = seat.id in held_ids
         if len(selected) != len(set(selected)):
@@ -200,8 +203,8 @@ def book_seats(request,show_id):
             locked = list(Seat.objects.select_for_update().filter(id__in=ids, screen=shows.screen).order_by('id'))   
             if len(locked) != len(set(ids)):
                 msg = 'Invalid Seat Selected'
-                return render(request,'movies/seat_selection.html',{'error':msg, 'seats': seats})
-            booked_ids = set(Booking.objects.filter(show=shows).values_list('seat__id', flat=True))
+                return render(request,'movies/seat_selection.html',{'error':msg, 'seats': seats,'show':shows})
+            booked_ids = set(Booking.objects.filter(show=shows,status=Booking_Status.C).values_list('seat__id', flat=True))
             already_booked = []
             for id in locked:
                 if id in booked_ids:
@@ -209,12 +212,12 @@ def book_seats(request,show_id):
             if already_booked:
                 already_booked_seat_numbers = Seat.objects.in_bulk(already_booked)
                 msg = "Some selected seats are already booked"
-                return render(request,'movies/seat_selection.html',{'already_booked_seats':already_booked_seat_numbers,'error':msg, 'seats': seats})
+                return render(request,'movies/seat_selection.html',{'already_booked_seats':already_booked_seat_numbers,'error':msg, 'seats': seats,'show':shows})
             live_holds = SeatHold.objects.filter(show=shows, seat__in=locked, expires_at__gt=timezone.now()).exclude(user=request.user)
             if live_holds.exists():
                 held_seats = live_holds.values_list('seat__seat_number', flat=True)
                 msg = "Seats are already held by another user"
-                return render(request,'movies/seat_selection.html',{'error':msg,'held_seats':held_seats, 'seats': seats})
+                return render(request,'movies/seat_selection.html',{'error':msg,'held_seats':held_seats, 'seats': seats,'show':shows})
             SeatHold.objects.filter(show=shows, user=request.user).delete()
             SeatHold.objects.filter(seat__in=locked, expires_at__lte=timezone.now()).delete()
             holds = [SeatHold(seat=s, show=shows, user=request.user) for s in locked]
@@ -224,16 +227,16 @@ def book_seats(request,show_id):
                 hold_failed = True
         if hold_failed:
             msg = "Seats are already held by another user"
-            return render(request,'movies/seat_selection.html',{'error':msg, 'seats': seats})
+            return render(request,'movies/seat_selection.html',{'error':msg, 'seats': seats,'show':shows})
         messages.success(request, 'Seats held for 2 minutes.')
-        return redirect('movie_detail',show_id=shows.movie.id)  
+        return redirect('order',show_id = shows.id)
     else:
-        booked_ids = set(Booking.objects.filter(show=shows).values_list('seat__id', flat=True))
+        booked_ids = set(Booking.objects.filter(show=shows,status=Booking_Status.C).values_list('seat__id', flat=True))
         held_ids = set(SeatHold.objects.filter(show=shows, expires_at__gt=timezone.now()).exclude(user=request.user).values_list('seat__id', flat=True))
         for seat in seats: seat.is_booked = seat.id in booked_ids; seat.is_held = seat.id in held_ids
         release_expired_holds(shows)
-        msg = "Method not allowed"
-        return render(request,'movies/seat_selection.html',{'error':msg,'seats':seats})
+        msg = request.GET.get('error', '')
+        return render(request,'movies/seat_selection.html',{'error':msg,'seats':seats,'show':shows})
 
 
 def movie_detail(request, movie_id):
@@ -391,4 +394,292 @@ def report_flow(request,movie_id):
         messages.error(request,"Method not allowed")
         return redirect('movie_detail',movie_id=movie.id)
         
+@login_required(login_url='/login/')
+def Order(request,show_id):
+    show = get_object_or_404(Show,id=show_id)
+    seats=Seat.objects.filter(screen=show.screen)
+    def release_expired_holds(show):
+        SeatHold.objects.filter(show=show,expires_at__lte=timezone.now()).delete()
+    if request.method == 'POST':
+        release_expired_holds(show)
+        selected_seats = SeatHold.objects.filter(user=request.user,expires_at__gte=timezone.now(),show=show)
+        ids = list(selected_seats.values_list('seat_id', flat=True))
+        if not ids:
+            msg = "Error:No Selected Seats Found"
+            return render(request,'movies/seat_selection.html',{'error':msg, 'seats': seats,"show":show})
+        else:
+            selected_seats.values_list('seat_id', flat=True)
+            booked_ids = set(Booking.objects.filter(show=show,status=Booking_Status.C).values_list('seat__id', flat=True))
+            held_ids = set(SeatHold.objects.filter(show=show, expires_at__gt=timezone.now()).exclude(user=request.user).values_list('seat__id', flat=True))
+            for seat in seats: seat.is_booked = seat.id in booked_ids; seat.is_held = seat.id in held_ids
+            with transaction.atomic():
+                locked = list(Seat.objects.select_for_update().filter(id__in=ids, screen=show.screen).order_by('id'))   
+                if len(locked) != len(set(ids)):
+                    msg = 'Invalid Seat Selected'
+                    return render(request,'movies/seat_selection.html',{'error':msg,'seats':seats,"show":show})
+                already_booked = []
+                for id in locked:
+                    if id.id in booked_ids:
+                        already_booked.append(id)
+                if already_booked:
+                    already_booked_seat_numbers = Seat.objects.in_bulk(already_booked)
+                    msg = "Some selected seats are already booked"
+                    return render(request,'movies/seat_selection.html',{'already_booked_seats':already_booked_seat_numbers,'error':msg, 'seats': seats,"show":show})
+                Hold_still_exists = SeatHold.objects.filter(user=request.user,show=show,seat__in=ids,expires_at__gt=timezone.now())
+                if Hold_still_exists:
+                    seat_count = len(selected_seats)
+                    seat_price = show.price
+                    total_amount = seat_count*seat_price
+                    amount = (seat_count*seat_price)*100
+                    booking = Booking.objects.create(
+                        user=request.user,
+                        show=show,
+                        price=total_amount,
+                        status = Booking_Status.P
+                    )
+                    booking.seat.set(locked)
+                    payment = Payment.objects.create(
+                        user=request.user,
+                        show=show,
+                        booking = booking,
+                        Order_ID=None,
+                        Payment_ID=None,
+                        status=Transaction_status.CC,
+                        amount=total_amount
+                    )
+                    payment.seats.set(locked)
+            if Hold_still_exists:
+                try:
+                    client = razorpay.Client(
+                    auth=(settings.RAZORPAY_KEY_ID, settings.RAZORPAY_SECRET_ID)
+                    )
+                    razorpay_order = client.order.create(data={
+                    'amount': amount,
+                    'currency': 'INR',
+                    'receipt': f'booking_{payment.id}'
+                    })
 
+                    payment.Order_ID = razorpay_order['id']
+                    payment.save(update_fields=['Order_ID'])
+                    return render(request,'movies/order.html',{"payment":payment,"booking":booking,"show":show,"seats":locked,"amount":total_amount,"RAZORPAY_KEY_ID":settings.RAZORPAY_KEY_ID})
+                except:
+                    payment.status = Transaction_status.F
+                    payment.save(update_fields=['status'])
+                    booking.status = Booking_Status.X
+                    booking.save(update_fields=['status'])
+                    Hold_still_exists.delete()
+                    msg = "Payment Failed.Try Again Later"
+                    return render(request,'movies/seat_selection.html',{'error':msg, 'seats': seats,'show':show})
+            else:
+                msg = "Your seat hold expired. Please select seats again."
+                return render(request,'movies/seat_selection.html',{'error':msg, 'seats': seats,'show':show})
+    else:
+        release_expired_holds(show)
+        holds = SeatHold.objects.filter(user=request.user, show=show, expires_at__gt=timezone.now())
+        if not holds.exists():
+            return redirect("book_seats",show_id=show_id)
+        else:
+            held_seats = [h.seat for h in holds.select_related('seat')]
+            total = holds.count() * show.price
+            return render(request,"movies/order.html",{"show":show,"seats":held_seats,"amount":total,"error":None})
+
+
+def confirm_payment(order_id, payment_id, amount,event):
+    with transaction.atomic():
+        if event == "payment.captured" or event == "order.paid":
+            payment = Payment.objects.select_for_update().filter(Order_ID=order_id).first()
+            if payment:
+                if payment.status != Transaction_status.S:
+                    if int(amount) == int(payment.amount * 100):
+                        payment.status = Transaction_status.S
+                        payment.Payment_ID = payment_id
+                        payment.save(update_fields=['status','Payment_ID'])
+                        payment.booking.status = Booking_Status.C
+                        payment.booking.save(update_fields=['status'])
+                        SeatHold.objects.filter(user=payment.user,show=payment.show).delete()
+                        return True
+                    else:
+                        return False
+                else:
+                    return False
+            else:
+                return False
+        elif event == "payment.failed":
+            payment = Payment.objects.select_for_update().filter(Order_ID=order_id).first()
+            if payment:
+                if payment.status != Transaction_status.S:
+                    payment.status = Transaction_status.F
+                    payment.save(update_fields=['status'])
+                    payment.booking.status = Booking_Status.X
+                    payment.booking.save(update_fields=['status'])
+                    SeatHold.objects.filter(user=payment.user,show=payment.show).delete()
+                    return True
+                else:
+                    return False
+            else:
+                return False
+        else:
+            return False
+
+
+@csrf_exempt
+def razorpay_webhook(request):
+    if request.method == "POST":
+        body = request.body
+        signature = request.headers.get("X-Razorpay-Signature")
+        try:
+            razorpay.utility.verify_webhook_signature(body.decode('utf-8'), signature, settings.RAZORPAY_WEBHOOK_SECRET)
+        except razorpay.errors.SignatureVerificationError:
+            return HttpResponse(status=400)
+        try:
+            data = json.loads(body)
+            event = data.get('event')
+        except Exception:
+            return HttpResponse(status=200)
+        try:
+            payment_data = data['payload']['payment']['entity']
+        except:
+            return HttpResponse(status=200)
+        payment_id = payment_data['id']
+        order_id = payment_data['order_id']
+        amount = payment_data['amount']
+        confirm_payment(order_id,payment_id,amount,event)
+        return HttpResponse(status=200)
+    else:
+        return HttpResponse(status=405)
+
+
+@login_required(login_url="/login/")
+def verify_payment(request):
+    if request.method == 'POST':
+        try:
+            client = razorpay.Client(
+                auth=(settings.RAZORPAY_KEY_ID, settings.RAZORPAY_SECRET_ID)
+            )
+            razorpay_order_id = request.POST.get('razorpay_order_id')
+            razorpay_payment_id = request.POST.get('razorpay_payment_id')
+            razorpay_signature = request.POST.get('razorpay_signature')
+        except:
+            return redirect('movie_list')   
+        payment = Payment.objects.filter(user=request.user,Order_ID=razorpay_order_id).first()
+        if payment:
+            try:
+                razorpay.utility.verify_payment_signature({
+                    'razorpay_order_id': payment.Order_ID,
+                    'razorpay_payment_id': razorpay_payment_id,
+                    'razorpay_signature': razorpay_signature})
+                payment_details = client.payment.fetch(razorpay_payment_id)
+                if payment_details['status'] == "captured":
+                    status = "payment.captured"
+                else:
+                    status = "payment.failed"
+                if payment_details['currency'] == 'INR':
+                    confirm_payment(razorpay_order_id,razorpay_payment_id,payment_details['amount'],status)
+                    payment.refresh_from_db()
+                    if payment.status == Transaction_status.S:
+                        return redirect('profile')
+                    if payment.status == Transaction_status.F:
+                        msg = "Payment failed. Please select seats again."
+                        messages.error(request,msg)
+                        return redirect('book_seats',show_id=payment.show.id)
+                    if payment.status == Transaction_status.CC:
+                        return redirect('order', show_id=payment.show.id)
+                else:
+                    msg = "Payment Record not matching"
+                    messages.error(request,msg)
+                    return redirect('book_seats', show_id=payment.show.id)
+            except razorpay.errors.SignatureVerificationError:
+                messages.error(request,"Invalid Payment")
+                return redirect('book_seats', show_id=payment.show.id)
+        else:
+            msg = "Payment Record not found"
+            messages.error(request,msg)
+            return redirect('movie_list')
+    else:
+        return HttpResponse(status=405)
+        
+
+@login_required(login_url="/login/")
+def cancel_payment(request):
+    if request.method == "POST":
+        try:
+            client = razorpay.Client(
+                auth=(settings.RAZORPAY_KEY_ID, settings.RAZORPAY_SECRET_ID)
+            )
+        except:
+            return redirect('movie_list')   
+        try:
+            data = json.loads(request.body)
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            return HttpResponse(status=400)
+        order_id = data.get("Order_ID") if isinstance(data, dict) else None
+        if order_id:
+            try:
+                payment_details = client.order.payments(order_id)
+            except:
+                messages.error(request,"Razorpay Call Failed.Try again")
+                return redirect('movie_list')
+            with transaction.atomic():
+                payment = Payment.objects.select_for_update().filter(user = request.user,Order_ID=order_id).first()
+                if payment:
+                    if payment.status != Transaction_status.S:
+                        if payment.status == Transaction_status.CC:
+                            x = -1
+                            for i in range(len(payment_details['items'])):
+                                if payment_details['items'][i]['status'] == 'captured':
+                                    x = i
+                            if x != -1:
+                                payment.status = Transaction_status.S
+                                payment.Payment_ID = payment_details['items'][x]['id']
+                                payment.save(update_fields=['status','Payment_ID'])
+                                payment.booking.status = Booking_Status.C
+                                payment.booking.save(update_fields=['status'])
+                                SeatHold.objects.filter(user=payment.user,show=payment.show).delete()
+                                msg = "Payment Succesful"
+                                messages.success(request,msg)            
+                                return redirect('profile')
+                            else:
+                                payment.status = Transaction_status.C
+                                payment.save(update_fields=['status'])
+                                payment.booking.status = Booking_Status.X
+                                payment.booking.save(update_fields=['status'])
+                                SeatHold.objects.filter(user=payment.user,show=payment.show).delete()
+                                msg = "Payment Failed"
+                                messages.error(request,msg)            
+                                return redirect('book_seats',show_id=payment.show.id)
+                        else:
+                            messages.error(request,"Payment Failed/Cancelled")
+                            return redirect('book_seats',show_id=payment.show.id)
+                    else:
+                        return redirect('profile')
+                else:
+                    messages.error(request,"Payment Record not found")
+                    return redirect('movie_list')
+        else:
+            messages.error(request,"Order ID not found")            
+            return redirect('movie_list')
+    else:
+        return HttpResponse(status=405)
+                
+
+
+    
+
+            
+            
+
+
+
+
+
+
+
+                
+
+
+
+
+
+
+
+    

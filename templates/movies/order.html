@@ -1,0 +1,137 @@
+{% extends "users/basic.html" %} {% block content %}
+<div class="container mt-5">
+  <div class="row">
+    <div class="col-lg-8 mx-auto">
+      {% if error %}
+      <div class="alert alert-danger">{{ error }}</div>
+      {% endif %}
+
+      <!-- Movie and show info -->
+      <div class="card mb-4">
+        <div class="card-body">
+          <div class="d-flex justify-content-between align-items-center flex-wrap">
+            <div>
+              <h4 class="card-title">{{ show.movie.name }}</h4>
+              <p class="card-text text-muted">
+                {{ show.screen.theater.name }} | {{ show.start_time }}
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {% if payment %}
+      <!-- Checkout state: Razorpay -->
+      <div class="card">
+        <div class="card-body">
+          <h5 class="card-title text-center mb-4">Order Summary</h5>
+          <ul class="list-group mb-3">
+            <li class="list-group-item d-flex justify-content-between">
+              <span>Seats</span>
+              <span>{% for seat in seats %}{{ seat.seat_number }}{% if not forloop.last %}, {% endif %}{% endfor
+                %}</span>
+            </li>
+            <li class="list-group-item d-flex justify-content-between">
+              <span>Total</span>
+              <strong>Rs. {{ amount }}</strong>
+            </li>
+          </ul>
+
+          <form id="verify-form" method="POST" action="{% url 'verify_payment' %}">
+            {% csrf_token %}
+            <input type="hidden" name="razorpay_payment_id" id="razorpay_payment_id">
+            <input type="hidden" name="razorpay_order_id" id="razorpay_order_id">
+            <input type="hidden" name="razorpay_signature" id="razorpay_signature">
+          </form>
+
+          <div class="text-center">
+            <button id="pay-btn" class="btn btn-success btn-lg">Pay Rs. {{ amount }}</button>
+          </div>
+        </div>
+      </div>
+
+      <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+      <script>
+        (function () {
+          var options = {
+            key: "{{ RAZORPAY_KEY_ID }}",
+            amount: {{ amount }} * 100,
+            currency: "INR",
+            name: "BookMyShow Clone",
+            description: "Movie ticket booking",
+            order_id: "{{ payment.Order_ID }}",
+            handler: function (response) {
+              document.getElementById("razorpay_payment_id").value = response.razorpay_payment_id;
+              document.getElementById("razorpay_order_id").value = response.razorpay_order_id;
+              document.getElementById("razorpay_signature").value = response.razorpay_signature;
+              document.getElementById("verify-form").submit();
+            },
+            modal: {
+              ondismiss: function () {
+                fetch("{% url 'cancel_payment' %}", {
+                  method: "POST",
+                  headers: {
+                    "Content-Type": "application/json",
+                    "X-CSRFToken": "{{ csrf_token }}"
+                  },
+                  body: JSON.stringify({
+                    Order_ID: "{{ payment.Order_ID }}"
+                  })
+                }).then(function (response) {
+                  if (response.redirected) {
+                    window.location.href = response.url;
+                    return;
+                  }
+                  window.location.href = "{% url 'book_seats' show.id %}?error=Payment cancelled. Please select seats again.";
+                }).catch(function () {
+                  window.location.href = "{% url 'book_seats' show.id %}?error=Payment cancelled. Please select seats again.";
+                });
+              }
+            },
+            prefill: {
+              name: "{{ request.user.get_full_name|default:request.user.username }}",
+              email: "{{ request.user.email }}"
+            },
+            theme: { color: "#28a745" }
+          };
+
+          var rzp = new Razorpay(options);
+          document.getElementById("pay-btn").addEventListener("click", function (e) {
+            e.preventDefault();
+            rzp.open();
+          });
+          rzp.on("payment.failed", function () {
+            window.location.href = "{% url 'book_seats' show.id %}?error=Payment failed. Please select seats again.";
+          });
+        })();
+      </script>
+      {% else %}
+      <!-- Summary state: Pay button -->
+      <div class="card">
+        <div class="card-body">
+          <h5 class="card-title text-center mb-4">Order Summary</h5>
+          <ul class="list-group mb-3">
+            <li class="list-group-item d-flex justify-content-between">
+              <span>Seats</span>
+              <span>{% for seat in seats %}{{ seat.seat_number }}{% if not forloop.last %}, {% endif %}{% endfor%}</span>
+            </li>
+            <li class="list-group-item d-flex justify-content-between">
+              <span>Total</span>
+              <strong>Rs. {{ amount }}</strong>
+            </li>
+          </ul>
+
+          <form method="POST" action="{% url 'order' show.id %}">
+            {% csrf_token %}
+            <div class="text-center">
+              <button type="submit" class="btn btn-success btn-lg">Proceed to Pay</button>
+            </div>
+          </form>
+          <p class="text-muted small text-center mt-3">Seats are held for 2 minutes.</p>
+        </div>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -12,13 +12,13 @@
           <h3 class="card-title mb-0">{{ user.username }}</h3>
           <p class="text-muted mb-3">{{ user.email }}</p>
           <div class="d-flex justify-content-center">
-            <a href="#" class="btn btn-outline-primary me-2"><i class="fas fa-envelope me-2"></i>Message</a> 
+            <a href="#" class="btn btn-outline-primary me-2"><i class="fas fa-envelope me-2"></i>Message</a>
             <a href="{% url 'password_reset' %}" class="btn btn-outline-secondary"><i class="fas fa-key me-2"></i>Reset Password</a>
           </div>
         </div>
       </div>
     </div>
-    
+
     <div class="col-lg-8">
       <!-- Profile Update Form Card -->
       <div class="card shadow mb-4">
@@ -45,11 +45,11 @@
           </form>
         </div>
       </div>
-      
+
       <!-- Bookings Card -->
-      <div class="card shadow">
+      <div class="card shadow mb-4">
         <div class="card-header bg-success text-white">
-          <h4 class="mb-0"><i class="fas fa-ticket-alt me-2"> </i> Your Bookings</h4>
+          <h4 class="mb-0"><i class="fas fa-ticket-alt me-2"></i> Your Bookings</h4>
         </div>
         <div class="card-body">
           {% if bookings %}
@@ -58,11 +58,13 @@
                 <div class="col">
                   <div class="card h-100 border-0 shadow-sm">
                     <div class="card-body">
-                      <h5 class="card-title">{{ booking.movie.name }}</h5>
+                      <h5 class="card-title">{{ booking.show.movie.name }}</h5>
                       <p class="card-text">
-                        <i class="fas fa-film me-2 text-muted"> </i>  {{ booking.theater.name }}<br>
-                        <i class="fas fa-chair me-2 text-muted"> </i>  Seat: {{ booking.seat.seat_number }}<br>
-                        <i class="far fa-clock me-2 text-muted"> </i>  {{ booking.booked_at|date:"F d, Y H:i" }}
+                        <i class="fas fa-film me-2 text-muted"></i>{{ booking.show.screen.theater.name }}<br>
+                        <i class="fas fa-chair me-2 text-muted"></i>Seat: {% for seat in booking.seat.all %}{{ seat.seat_number }}{% if not forloop.last %}, {% endif %}{% endfor %}<br>
+                        <i class="far fa-clock me-2 text-muted"></i>{{ booking.booked_at|date:"F d, Y H:i" }}<br>
+                        <i class="fas fa-rupee-sign me-2 text-muted"></i>Rs. {{ booking.price }}<br>
+                        <i class="fas fa-info-circle me-2 text-muted"></i>Status: {{ booking.get_status_display }}
                       </p>
                     </div>
                   </div>
@@ -73,6 +75,40 @@
             <div class="text-center py-5">
               <i class="fas fa-ticket-alt fa-4x text-muted mb-3"></i>
               <p class="lead mb-0">No bookings yet. Time to plan your next movie night!</p>
+            </div>
+          {% endif %}
+        </div>
+      </div>
+
+      <!-- Payments Card -->
+      <div class="card shadow">
+        <div class="card-header bg-info text-white">
+          <h4 class="mb-0"><i class="fas fa-credit-card me-2"></i> Your Payments</h4>
+        </div>
+        <div class="card-body">
+          {% if payments %}
+            <div class="row row-cols-1 row-cols-md-2 g-4">
+              {% for payment in payments %}
+                <div class="col">
+                  <div class="card h-100 border-0 shadow-sm">
+                    <div class="card-body">
+                      <h5 class="card-title">{{ payment.get_status_display }}</h5>
+                      <p class="card-text">
+                        <i class="fas fa-film me-2 text-muted"></i>{{ payment.show.movie.name }}<br>
+                        <i class="fas fa-receipt me-2 text-muted"></i>Order: {{ payment.Order_ID|default:"-" }}<br>
+                        <i class="fas fa-hashtag me-2 text-muted"></i>Payment: {{ payment.Payment_ID|default:"-" }}<br>
+                        <i class="fas fa-rupee-sign me-2 text-muted"></i>Rs. {{ payment.amount }}<br>
+                        <i class="far fa-clock me-2 text-muted"></i>{{ payment.created_at|date:"F d, Y H:i" }}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              {% endfor %}
+            </div>
+          {% else %}
+            <div class="text-center py-5">
+              <i class="fas fa-credit-card fa-4x text-muted mb-3"></i>
+              <p class="lead mb-0">No payments yet. Time to plan your next movie night!</p>
             </div>
           {% endif %}
         </div>
@@ -127,31 +163,4 @@
     }
   }
 </style>
-<!-- <div class="container mt-4">
-    <h2>Profile</h2>
-    <form method="POST">
-      {% csrf_token %}
-      {{ u_form.as_p }}
-      <div>
-        <button class="btn btn-primary mt-2" type="submit">Update Profile</button>
-      </div>
-    </form>
-   
-    <p>Want to change your password? <a href="{% url 'password_reset' %}">Reset it here</a>.</p>
-
-    <h2>Booking</h2>
-    <ul>
-      {% for booking in bookings %}
-      <li>
-        movie:{{booking.movie.name}}<br>
-        theater:{{booking.theater.name}}<br>
-        seat:{{booking.seat.seat_number}}<br>
-        bookedat:{{booking.booked_at}}
-
-      </li>
-      {% empty %}
-      <li>no bookings yet</li>
-      {% endfor %}
-    </ul>
-  </div> -->
 {% endblock %}
